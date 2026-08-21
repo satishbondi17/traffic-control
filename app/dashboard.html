@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Smart Traffic Control Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-6 font-sans">
+    <header class="mb-6 border-b border-gray-800 pb-4 flex justify-between items-center">
+        <div>
+            <h1 class="text-2xl font-bold text-emerald-400">AI Traffic Management System</h1>
+            <p class="text-sm text-gray-400">Real-Time Computer Vision & Adaptive Signal Control</p>
+        </div>
+        <div id="connection-status" class="px-3 py-1 bg-red-900/60 text-red-300 rounded-full text-xs font-semibold">
+            Connecting...
+        </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Live Video Stream -->
+        <section class="lg:col-span-2 bg-gray-800 rounded-xl p-4 border border-gray-700">
+            <h2 class="text-lg font-semibold mb-3">Live Video Analysis</h2>
+            <div class="relative bg-black rounded-lg overflow-hidden flex items-center justify-center">
+                <img src="/video_feed" alt="Live Traffic Feed" class="w-full h-auto object-contain max-h-[500px]" />
+            </div>
+        </section>
+
+        <!-- Signal State & Controls -->
+        <section class="space-y-6">
+            <!-- Active Signal Card -->
+            <div class="bg-gray-800 rounded-xl p-5 border border-gray-700">
+                <h3 class="text-sm font-medium text-gray-400 uppercase tracking-wider mb-2">Active Phase</h3>
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div id="active-lane" class="text-2xl font-bold text-emerald-400">--</div>
+                        <div id="signal-state" class="text-sm text-yellow-400 font-semibold">State: --</div>
+                    </div>
+                    <div class="text-center bg-gray-900 px-4 py-2 rounded-lg border border-gray-700">
+                        <div class="text-xs text-gray-400">Timer</div>
+                        <div id="countdown-timer" class="text-3xl font-mono font-bold text-white">00</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lane Density breakdown -->
+            <div class="bg-gray-800 rounded-xl p-5 border border-gray-700">
+                <h3 class="text-sm font-medium text-gray-400 uppercase tracking-wider mb-3">Lane Densities</h3>
+                <div id="lane-metrics" class="space-y-3"></div>
+            </div>
+
+            <!-- Emergency Preemption Controls -->
+            <div class="bg-gray-800 rounded-xl p-5 border border-gray-700">
+                <h3 class="text-sm font-medium text-red-400 uppercase tracking-wider mb-3">Emergency Override</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="triggerEmergency('North_Lane')" class="bg-red-800/80 hover:bg-red-700 p-2 rounded text-xs font-semibold">North Priority</button>
+                    <button onclick="triggerEmergency('South_Lane')" class="bg-red-800/80 hover:bg-red-700 p-2 rounded text-xs font-semibold">South Priority</button>
+                    <button onclick="triggerEmergency('East_Lane')" class="bg-red-800/80 hover:bg-red-700 p-2 rounded text-xs font-semibold">East Priority</button>
+                    <button onclick="triggerEmergency('West_Lane')" class="bg-red-800/80 hover:bg-red-700 p-2 rounded text-xs font-semibold">West Priority</button>
+                </div>
+                <button onclick="clearEmergency()" class="w-full mt-3 bg-gray-700 hover:bg-gray-600 p-2 rounded text-xs font-semibold">Reset to Normal Schedule</button>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const ws = new WebSocket(`ws://${location.host}/ws/telemetry`);
+        const statusElem = document.getElementById("connection-status");
+
+        ws.onopen = () => {
+            statusElem.textContent = "Live Stream Connected";
+            statusElem.className = "px-3 py-1 bg-emerald-900/60 text-emerald-300 rounded-full text-xs font-semibold";
+        };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            document.getElementById("active-lane").textContent = data.active_lane.replace('_', ' ');
+            document.getElementById("signal-state").textContent = `Phase: ${data.signal_state}`;
+            document.getElementById("countdown-timer").textContent = data.time_remaining;
+
+            const metricsContainer = document.getElementById("lane-metrics");
+            metricsContainer.innerHTML = "";
+
+            for (const [lane, density] of Object.entries(data.densities)) {
+                const count = (data.vehicle_counts && data.vehicle_counts[lane]) || 0;
+                const isActive = lane === data.active_lane;
+                const card = `
+                    <div class="p-2 rounded bg-gray-900 border ${isActive ? 'border-emerald-500' : 'border-gray-700'} flex justify-between items-center">
+                        <span class="text-sm ${isActive ? 'text-emerald-400 font-semibold' : 'text-gray-300'}">${lane.replace('_', ' ')}</span>
+                        <div class="text-right">
+                            <span class="text-xs text-gray-400">${count} vehicles</span>
+                            <span class="text-sm font-mono ml-2 text-yellow-300">${density.toFixed(1)} PCU</span>
+                        </div>
+                    </div>
+                `;
+                metricsContainer.innerHTML += card;
+            }
+        };
+
+        function triggerEmergency(lane) {
+            fetch(`/api/emergency_override/${lane}`, { method: 'POST' });
+        }
+
+        function clearEmergency() {
+            fetch('/api/clear_emergency', { method: 'POST' });
+        }
+    </script>
+</body>
+</html>

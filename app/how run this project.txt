@@ -1,0 +1,11 @@
+open project in vs code
+
+open terminal 
+
+python main.py ---main thing to run program
+
+copy link like  http://127.0.0.1:8000 and paste it browser like micrsoft edge
+
+finally you got ui page 
+
+note: all files must be In proper
